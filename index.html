@@ -1,0 +1,1015 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#020617">
+    <title>TransformYou - Abnehm-Tracker</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Google Font: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Chart.js für das Verlaufsdiagramm -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        html, body {
+            background-color: #020617;
+            color: #f8fafc;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+            overscroll-behavior-y: contain;
+        }
+        /* Verhindert automatisches Heranzoomen auf iOS beim Tippen in Eingabefelder */
+        input, select, textarea {
+            font-size: 16px !important;
+        }
+        /* Safe-Area für Notch & Home-Indikator */
+        .pb-safe {
+            padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+        }
+        .pt-safe {
+            padding-top: max(0.75rem, env(safe-area-inset-top));
+        }
+        /* Eigene Scrollbar ausblenden für App-Gefühl */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Vorher/Nachher Slider Handle */
+        .compare-handle {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: #10b981;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .compare-handle::after {
+            content: '↔';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 36px;
+            height: 36px;
+            border-radius: 9999px;
+            background: #10b981;
+            color: #020617;
+            font-weight: 800;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 14px rgba(16, 185, 129, 0.45);
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased selection:bg-emerald-500/30">
+
+    <!-- Toast Benachrichtigung -->
+    <div id="toast" class="fixed top-14 left-1/2 -translate-x-1/2 z-[100] hidden bg-slate-800/95 backdrop-blur border border-slate-700 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-2xl flex items-center gap-2 max-w-[90vw] text-center">
+        <span id="toast-msg"></span>
+    </div>
+
+    <!-- Haupt-App Container -->
+    <div class="max-w-lg mx-auto min-h-screen flex flex-col pb-24">
+
+        <!-- Header -->
+        <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/60 px-4 pb-3 pt-safe flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center shadow-lg shadow-emerald-500/20 text-slate-950">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M22 7l-8.5 8.5-5-5L2 17M22 7h-6m6 0v6"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base font-bold tracking-tight text-white leading-tight">TransformYou</h1>
+                    <p class="text-[11px] text-slate-400">Dein Fortschritt im Blick</p>
+                </div>
+            </div>
+            <button onclick="openEntryModal()" class="bg-emerald-500 hover:bg-emerald-400 active:scale-95 transition text-slate-950 font-bold text-xs px-4 py-2.5 rounded-full shadow-lg shadow-emerald-500/20 flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
+                </svg>
+                Eintrag
+            </button>
+        </header>
+
+        <!-- Hauptbereich (Tabs) -->
+        <main class="flex-1 px-4 pt-4 space-y-4">
+
+            <!-- TAB 1: ÜBERSICHT -->
+            <section id="tab-dashboard" class="space-y-4">
+                <!-- Kennzahlen -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="bg-slate-900/80 border border-slate-800/80 rounded-2xl p-4">
+                        <div class="flex items-center justify-between text-xs text-slate-400 mb-2">
+                            <span>Aktuelles Gewicht</span>
+                            <span class="text-emerald-400">⚖️</span>
+                        </div>
+                        <div class="flex items-baseline gap-1">
+                            <span id="stat-current-weight" class="text-2xl font-extrabold text-white">--</span>
+                            <span class="text-xs text-slate-400 font-medium">kg</span>
+                        </div>
+                        <p id="stat-last-date" class="text-[11px] text-slate-500 mt-1">Noch kein Eintrag</p>
+                    </div>
+                    <div class="bg-slate-900/80 border border-slate-800/80 rounded-2xl p-4">
+                        <div class="flex items-center justify-between text-xs text-slate-400 mb-2">
+                            <span>Veränderung</span>
+                            <span class="text-amber-400">🔥</span>
+                        </div>
+                        <div class="flex items-baseline gap-1">
+                            <span id="stat-weight-diff" class="text-2xl font-extrabold text-white">0.0</span>
+                            <span class="text-xs text-slate-400 font-medium">kg</span>
+                        </div>
+                        <p id="stat-entry-count" class="text-[11px] text-slate-500 mt-1">0 Tage erfasst</p>
+                    </div>
+                </div>
+
+                <!-- Gewichtsverlauf Diagramm -->
+                <div class="bg-slate-900/80 border border-slate-800/80 rounded-2xl p-4">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-sm font-bold text-white">Gewichtsverlauf</h2>
+                        <span class="text-[11px] font-semibold bg-slate-800 text-slate-300 px-2.5 py-1 rounded-full">kg</span>
+                    </div>
+                    <div class="relative h-48 w-full">
+                        <canvas id="weightChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Tagesliste -->
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between px-1">
+                        <h2 class="text-sm font-bold text-white">Deine Tage</h2>
+                        <div class="flex items-center gap-3">
+                            <button onclick="exportBackup()" class="text-[11px] font-medium text-slate-400 hover:text-emerald-400 transition">Backup ↓</button>
+                            <label class="text-[11px] font-medium text-slate-400 hover:text-emerald-400 transition cursor-pointer">
+                                Import ↑
+                                <input type="file" accept=".json" class="hidden" onchange="importBackup(event)">
+                            </label>
+                            <button onclick="switchTab('compare')" class="text-xs font-semibold text-emerald-400 hover:text-emerald-300">Vergleichen →</button>
+                        </div>
+                    </div>
+                    <div id="entries-list" class="space-y-3">
+                        <!-- Dynamisch befüllt -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 2: VERGLEICH -->
+            <section id="tab-compare" class="hidden space-y-4">
+                <div class="bg-slate-900/80 border border-slate-800/80 rounded-2xl p-4 space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-sm font-bold text-white">Tage vergleichen</h2>
+                        <div class="inline-flex bg-slate-950 p-1 rounded-xl border border-slate-800">
+                            <button id="mode-slider" onclick="setCompareMode('slider')" class="px-3 py-1.5 text-[11px] font-semibold rounded-lg bg-emerald-500 text-slate-950 transition">Regler</button>
+                            <button id="mode-side" onclick="setCompareMode('side')" class="px-3 py-1.5 text-[11px] font-semibold rounded-lg text-slate-400 transition">Nebeneinander</button>
+                        </div>
+                    </div>
+
+                    <!-- Perspektiven-Auswahl -->
+                    <div class="grid grid-cols-4 gap-2">
+                        <button onclick="setCompareAngle('front')" data-angle="front" class="angle-btn py-2 text-xs font-semibold rounded-xl border border-emerald-500 bg-emerald-500/15 text-emerald-400 transition">Front</button>
+                        <button onclick="setCompareAngle('side')" data-angle="side" class="angle-btn py-2 text-xs font-semibold rounded-xl border border-slate-800 bg-slate-950 text-slate-400 transition">Seite</button>
+                        <button onclick="setCompareAngle('back')" data-angle="back" class="angle-btn py-2 text-xs font-semibold rounded-xl border border-slate-800 bg-slate-950 text-slate-400 transition">Hinten</button>
+                        <button onclick="setCompareAngle('face')" data-angle="face" class="angle-btn py-2 text-xs font-semibold rounded-xl border border-slate-800 bg-slate-950 text-slate-400 transition">Gesicht</button>
+                    </div>
+
+                    <!-- Datums-Auswahl -->
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Vorher</label>
+                            <select id="compare-before" onchange="renderCompare()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-white focus:outline-none focus:border-emerald-500"></select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Nachher</label>
+                            <select id="compare-after" onchange="renderCompare()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-white focus:outline-none focus:border-emerald-500"></select>
+                        </div>
+                    </div>
+
+                    <!-- Vergleichs-Ansicht -->
+                    <div id="compare-viewport" class="relative w-full rounded-2xl overflow-hidden bg-slate-950 border border-slate-800">
+                        <!-- Dynamisch befüllt -->
+                    </div>
+
+                    <!-- Differenzen -->
+                    <div id="compare-stats" class="grid grid-cols-2 gap-2.5">
+                        <!-- Dynamisch befüllt -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 3: KI-MOTIVATION -->
+            <section id="tab-motivation" class="hidden space-y-4">
+                <div class="bg-slate-900/80 border border-slate-800/80 rounded-2xl p-4 space-y-4">
+                    <div>
+                        <h2 class="text-sm font-bold text-white flex items-center gap-2">
+                            <span>✨</span> KI-Zukunftsvision
+                        </h2>
+                        <p class="text-xs text-slate-400 mt-1">Lass dir als Motivation zeigen, wie du mit weniger Gewicht aussehen könntest.</p>
+                    </div>
+
+                    <!-- Quelle wählen -->
+                    <div class="space-y-2">
+                        <label class="block text-xs font-semibold text-slate-300">1. Vorlage auswählen</label>
+                        <div class="flex gap-2">
+                            <button onclick="useLatestPhotoForAI('front')" class="flex-1 bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-semibold py-2.5 rounded-xl text-slate-200 transition">Letztes Front</button>
+                            <button onclick="useLatestPhotoForAI('face')" class="flex-1 bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-semibold py-2.5 rounded-xl text-slate-200 transition">Letztes Gesicht</button>
+                        </div>
+                        <label class="block w-full text-center border border-dashed border-slate-700 hover:border-emerald-500/60 bg-slate-950/60 rounded-xl py-3 text-xs font-medium text-slate-300 cursor-pointer transition">
+                            <span>📷 Oder eigenes Foto hochladen</span>
+                            <input type="file" accept="image/*" class="hidden" onchange="handleAIManualUpload(event)">
+                        </label>
+                        <div id="ai-source-preview-wrap" class="hidden relative rounded-xl overflow-hidden border border-slate-800 bg-slate-950 aspect-[3/4] max-h-64 mx-auto">
+                            <img id="ai-source-preview" src="" alt="Vorlage" class="w-full h-full object-cover">
+                        </div>
+                    </div>
+
+                    <!-- Ziel-Abnahme -->
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between text-xs">
+                            <span class="font-semibold text-slate-300">2. Gewünschte Abnahme</span>
+                            <span class="font-extrabold text-emerald-400 text-sm"><span id="ai-kg-label">10</span> kg weniger</span>
+                        </div>
+                        <input id="ai-kg-slider" type="range" min="3" max="40" value="10" oninput="document.getElementById('ai-kg-label').textContent = this.value" class="w-full accent-emerald-500 cursor-pointer">
+                        <div class="flex justify-between text-[10px] text-slate-500">
+                            <span>-3 kg</span>
+                            <span>-20 kg</span>
+                            <span>-40 kg</span>
+                        </div>
+                    </div>
+
+                    <!-- Button -->
+                    <button id="ai-generate-btn" onclick="generateMotivationImage()" class="w-full bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 active:scale-[0.99] text-slate-950 font-bold text-sm py-3.5 rounded-2xl shadow-lg shadow-emerald-500/20 transition flex items-center justify-center gap-2">
+                        <span>✨ Vorschau generieren</span>
+                    </button>
+
+                    <!-- Ladeanzeige -->
+                    <div id="ai-loading" class="hidden py-8 text-center space-y-3">
+                        <div class="w-9 h-9 border-3 border-emerald-500/30 border-t-emerald-500 rounded-full animate-spin mx-auto"></div>
+                        <p class="text-xs text-slate-300 font-medium">Erstelle deine motivierende Vorschau…</p>
+                        <p class="text-[11px] text-slate-500">Das dauert meist nur wenige Sekunden.</p>
+                    </div>
+
+                    <!-- Ergebnis -->
+                    <div id="ai-result-wrap" class="hidden space-y-2">
+                        <div class="relative rounded-2xl overflow-hidden border border-emerald-500/40 bg-slate-950">
+                            <img id="ai-result-img" src="" alt="KI-Motivation" class="w-full h-auto block">
+                        </div>
+                        <p id="ai-result-caption" class="text-[11px] text-center text-emerald-400 font-medium"></p>
+                    </div>
+
+                    <!-- Fehlermeldung -->
+                    <div id="ai-error" class="hidden bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs rounded-xl p-3"></div>
+
+                    <!-- Optionaler API-Key für Android-Shortcut / Offline-Nutzung -->
+                    <details class="bg-slate-950/60 border border-slate-800 rounded-xl p-3 text-xs">
+                        <summary class="cursor-pointer font-semibold text-slate-400 hover:text-slate-200 select-none">⚙️ KI-Einstellungen (für Handy-Shortcut)</summary>
+                        <div class="mt-2.5 space-y-2">
+                            <p class="text-[11px] text-slate-500">Wenn du die App als Shortcut auf deinem Handy öffnest, kannst du hier deinen eigenen Gemini API-Key hinterlegen (wird nur lokal gespeichert).</p>
+                            <div class="flex gap-2">
+                                <input id="custom-api-key" type="password" placeholder="AIza..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white focus:outline-none focus:border-emerald-500">
+                                <button type="button" onclick="saveCustomApiKey()" class="bg-slate-800 hover:bg-slate-700 text-emerald-400 font-semibold px-3 py-2 rounded-lg transition">Speichern</button>
+                            </div>
+                        </div>
+                    </details>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- Untere Navigationsleiste (Mobile-First) -->
+    <nav class="fixed bottom-0 left-0 right-0 z-40 bg-slate-950/92 backdrop-blur-lg border-t border-slate-800/80 pb-safe">
+        <div class="max-w-lg mx-auto grid grid-cols-3 pt-2 px-2">
+            <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn flex flex-col items-center gap-1 py-1.5 text-emerald-400 transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
+                </svg>
+                <span class="text-[10px] font-semibold">Übersicht</span>
+            </button>
+            <button onclick="switchTab('compare')" data-tab="compare" class="nav-btn flex flex-col items-center gap-1 py-1.5 text-slate-400 transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/>
+                </svg>
+                <span class="text-[10px] font-semibold">Vergleich</span>
+            </button>
+            <button onclick="switchTab('motivation')" data-tab="motivation" class="nav-btn flex flex-col items-center gap-1 py-1.5 text-slate-400 transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z"/>
+                </svg>
+                <span class="text-[10px] font-semibold">Motivation</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- MODAL: Neuer Eintrag / Bearbeiten -->
+    <div id="entry-modal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/75 backdrop-blur-sm" onclick="closeEntryModal()"></div>
+        <div class="absolute bottom-0 left-0 right-0 max-w-lg mx-auto bg-slate-900 border-t border-slate-800 rounded-t-3xl max-h-[90vh] flex flex-col shadow-2xl">
+            <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800 shrink-0">
+                <h3 class="text-base font-bold text-white">Neuer Eintrag</h3>
+                <button type="button" onclick="closeEntryModal()" class="text-slate-400 hover:text-white p-1.5 rounded-full">✕</button>
+            </div>
+            <form id="entry-form" onsubmit="saveEntry(event)" class="p-5 overflow-y-auto space-y-4 pb-safe">
+                <!-- Datum & Gewicht -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1.5">Datum</label>
+                        <input id="input-date" type="date" required class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-white focus:outline-none focus:border-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1.5">Gewicht (kg)</label>
+                        <input id="input-weight" type="number" step="0.1" required placeholder="z.B. 82.5" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-white focus:outline-none focus:border-emerald-500">
+                    </div>
+                </div>
+
+                <!-- 4 Fotoperspektiven (mit automatischer Zentrierung & Gesichts-Zoom) -->
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <label class="text-xs font-semibold text-slate-300">Fortschrittsfotos (optional)</label>
+                        <span class="text-[10px] text-emerald-400">Auto-Zentrierung aktiv</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <!-- Front -->
+                        <label class="relative bg-slate-950 border border-dashed border-slate-700 hover:border-emerald-500 rounded-2xl p-2 flex flex-col items-center justify-center aspect-[3/4] cursor-pointer overflow-hidden transition">
+                            <img id="preview-front" src="" class="hidden absolute inset-0 w-full h-full object-cover">
+                            <div id="placeholder-front" class="text-center space-y-1">
+                                <span class="text-xl block">🧍</span>
+                                <span class="text-xs font-semibold text-slate-300 block">Front</span>
+                            </div>
+                            <input type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(event, 'front')">
+                        </label>
+                        <!-- Seite -->
+                        <label class="relative bg-slate-950 border border-dashed border-slate-700 hover:border-emerald-500 rounded-2xl p-2 flex flex-col items-center justify-center aspect-[3/4] cursor-pointer overflow-hidden transition">
+                            <img id="preview-side" src="" class="hidden absolute inset-0 w-full h-full object-cover">
+                            <div id="placeholder-side" class="text-center space-y-1">
+                                <span class="text-xl block">🧍‍♂️</span>
+                                <span class="text-xs font-semibold text-slate-300 block">Seite</span>
+                            </div>
+                            <input type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(event, 'side')">
+                        </label>
+                        <!-- Hinten -->
+                        <label class="relative bg-slate-950 border border-dashed border-slate-700 hover:border-emerald-500 rounded-2xl p-2 flex flex-col items-center justify-center aspect-[3/4] cursor-pointer overflow-hidden transition">
+                            <img id="preview-back" src="" class="hidden absolute inset-0 w-full h-full object-cover">
+                            <div id="placeholder-back" class="text-center space-y-1">
+                                <span class="text-xl block">🔙</span>
+                                <span class="text-xs font-semibold text-slate-300 block">Hinten</span>
+                            </div>
+                            <input type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(event, 'back')">
+                        </label>
+                        <!-- Gesicht -->
+                        <label class="relative bg-slate-950 border border-dashed border-slate-700 hover:border-emerald-500 rounded-2xl p-2 flex flex-col items-center justify-center aspect-square my-auto cursor-pointer overflow-hidden transition">
+                            <img id="preview-face" src="" class="hidden absolute inset-0 w-full h-full object-cover">
+                            <div id="placeholder-face" class="text-center space-y-1">
+                                <span class="text-xl block">😊</span>
+                                <span class="text-xs font-semibold text-slate-300 block">Gesicht</span>
+                                <span class="text-[9px] text-slate-500 block">Auto-Zoom</span>
+                            </div>
+                            <input type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(event, 'face')">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Körpermaße (optional) -->
+                <div class="space-y-2">
+                    <label class="block text-xs font-semibold text-slate-300">Körpermaße in cm (optional)</label>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <input id="m-waist" type="number" step="0.1" placeholder="Bauch / Taille" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+                        <input id="m-chest" type="number" step="0.1" placeholder="Brust" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+                        <input id="m-hips" type="number" step="0.1" placeholder="Hüfte" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+                        <input id="m-arm" type="number" step="0.1" placeholder="Oberarm" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+                        <input id="m-thigh" type="number" step="0.1" placeholder="Oberschenkel" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+                        <input id="m-neck" type="number" step="0.1" placeholder="Hals" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+                    </div>
+                </div>
+
+                <!-- Notiz -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1.5">Kurze Notiz (optional)</label>
+                    <textarea id="input-note" rows="2" placeholder="Wie hast du dich heute gefühlt?" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"></textarea>
+                </div>
+
+                <button type="submit" class="w-full bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-bold text-sm py-3.5 rounded-2xl shadow-lg shadow-emerald-500/20 transition">
+                    Speichern
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- HAUPT-APP LOGIK -->
+    <script>
+        let entries = [];
+        let tempPhotos = { front: null, side: null, back: null, face: null };
+        let compareMode = 'slider';
+        let compareAngle = 'front';
+        let weightChartInstance = null;
+        let aiSourceBase64 = null;
+        const LOCAL_STORAGE_KEY = 'transformyou_entries_v2';
+        const API_KEY_STORAGE = 'transformyou_custom_api_key';
+
+        // Lokal speichern & laden (funktioniert auch im Android-Shortcut)
+        function saveToLocal() {
+            try {
+                localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(entries));
+            } catch (e) {
+                showToast('Hinweis: Lokaler Speicher ist voll. Nutze "Backup ↓"!');
+            }
+        }
+
+        function loadFromLocal() {
+            try {
+                const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed)) entries = parsed;
+                }
+            } catch (e) {}
+        }
+
+        function exportBackup() {
+            const blob = new Blob([JSON.stringify(entries)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `transformyou-backup-${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Backup heruntergeladen!');
+        }
+
+        function importBackup(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                try {
+                    const parsed = JSON.parse(reader.result);
+                    if (!Array.isArray(parsed)) throw new Error();
+                    entries = parsed;
+                    saveToLocal();
+                    renderDashboard();
+                    showToast('Backup erfolgreich geladen!');
+                } catch (e) {
+                    showToast('Ungültige Backup-Datei.');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function saveCustomApiKey() {
+            const val = document.getElementById('custom-api-key').value.trim();
+            try {
+                if (val) localStorage.setItem(API_KEY_STORAGE, val);
+                else localStorage.removeItem(API_KEY_STORAGE);
+                showToast(val ? 'API-Key gespeichert!' : 'API-Key entfernt');
+            } catch (e) {
+                showToast('Konnte Key nicht speichern.');
+            }
+        }
+
+        // Toast-Meldung anzeigen
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').textContent = msg;
+            toast.classList.remove('hidden');
+            clearTimeout(window.__toastTimer);
+            window.__toastTimer = setTimeout(() => toast.classList.add('hidden'), 3000);
+        }
+
+        // Datum schön formatieren
+        function formatDate(dateStr) {
+            if (!dateStr) return '';
+            const d = new Date(dateStr + 'T12:00:00');
+            return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        }
+
+        // Tab wechseln
+        function switchTab(tab) {
+            ['dashboard', 'compare', 'motivation'].forEach(t => {
+                document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+            });
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                const active = btn.dataset.tab === tab;
+                btn.classList.toggle('text-emerald-400', active);
+                btn.classList.toggle('text-slate-400', !active);
+            });
+            if (tab === 'compare') {
+                populateCompareSelects();
+                renderCompare();
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // Modal öffnen / schließen
+        function openEntryModal() {
+            document.getElementById('entry-form').reset();
+            tempPhotos = { front: null, side: null, back: null, face: null };
+            ['front', 'side', 'back', 'face'].forEach(a => {
+                document.getElementById('preview-' + a).classList.add('hidden');
+                document.getElementById('preview-' + a).src = '';
+                document.getElementById('placeholder-' + a).classList.remove('hidden');
+            });
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('input-date').value = today;
+            document.getElementById('entry-modal').classList.remove('hidden');
+        }
+
+        function closeEntryModal() {
+            document.getElementById('entry-modal').classList.add('hidden');
+        }
+
+        // Automatische Zentrierung & Gesichts-Zoom beim Hochladen
+        function processImageFile(file, angle) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        const ctx = canvas.getContext('2d');
+
+                        if (angle === 'face') {
+                            // Gesicht: Quadratisch 1:1, automatisch in oberen mittleren Bereich zoomen
+                            const targetSize = 512;
+                            canvas.width = targetSize;
+                            canvas.height = targetSize;
+                            const minSide = Math.min(img.width, img.height);
+                            const cropSize = minSide * 0.62;
+                            const sx = (img.width - cropSize) / 2;
+                            const sy = Math.max(0, img.height * 0.06);
+                            ctx.drawImage(img, sx, sy, cropSize, cropSize, 0, 0, targetSize, targetSize);
+                        } else {
+                            // Front/Seite/Hinten: Einheitliches 3:4 Hochformat, sauber zentriert
+                            const targetW = 600;
+                            const targetH = 800;
+                            canvas.width = targetW;
+                            canvas.height = targetH;
+                            const targetRatio = targetW / targetH;
+                            const imgRatio = img.width / img.height;
+                            let sx = 0, sy = 0, sw = img.width, sh = img.height;
+
+                            if (imgRatio > targetRatio) {
+                                sw = img.height * targetRatio;
+                                sx = (img.width - sw) / 2;
+                            } else {
+                                sh = img.width / targetRatio;
+                                sy = Math.max(0, (img.height - sh) * 0.2); // Leicht nach oben ausgerichtet
+                            }
+                            ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+                        }
+                        resolve(canvas.toDataURL('image/jpeg', 0.8));
+                    };
+                    img.onerror = reject;
+                    img.src = reader.result;
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        async function handlePhotoUpload(event, angle) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            try {
+                const processed = await processImageFile(file, angle);
+                tempPhotos[angle] = processed;
+                const imgEl = document.getElementById('preview-' + angle);
+                imgEl.src = processed;
+                imgEl.classList.remove('hidden');
+                document.getElementById('placeholder-' + angle).classList.add('hidden');
+                showToast(angle === 'face' ? 'Gesicht automatisch zentriert & gezoomt' : 'Foto automatisch ausgerichtet');
+            } catch (err) {
+                showToast('Foto konnte nicht verarbeitet werden');
+            }
+        }
+
+        // Eintrag speichern
+        async function saveEntry(event) {
+            event.preventDefault();
+            const date = document.getElementById('input-date').value;
+            const weight = parseFloat(document.getElementById('input-weight').value);
+            if (!date || isNaN(weight)) return;
+
+            const entry = {
+                id: 'entry_' + Date.now(),
+                date,
+                weight,
+                note: document.getElementById('input-note').value.trim(),
+                photos: { ...tempPhotos },
+                measurements: {
+                    waist: document.getElementById('m-waist').value || '',
+                    chest: document.getElementById('m-chest').value || '',
+                    hips: document.getElementById('m-hips').value || '',
+                    arm: document.getElementById('m-arm').value || '',
+                    thigh: document.getElementById('m-thigh').value || '',
+                    neck: document.getElementById('m-neck').value || '',
+                }
+            };
+
+            entries.push(entry);
+            entries.sort((a, b) => a.date.localeCompare(b.date));
+            saveToLocal();
+
+            closeEntryModal();
+            renderDashboard();
+            showToast('Eintrag gespeichert!');
+
+            if (typeof window.saveEntryToCloud === 'function') {
+                await window.saveEntryToCloud(entry);
+            }
+        }
+
+        // Eintrag löschen
+        async function deleteEntry(id) {
+            entries = entries.filter(e => e.id !== id);
+            saveToLocal();
+            renderDashboard();
+            showToast('Eintrag entfernt');
+            if (typeof window.deleteEntryFromCloud === 'function') {
+                await window.deleteEntryFromCloud(id);
+            }
+        }
+
+        // Dashboard rendern
+        function renderDashboard() {
+            const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date));
+            const count = sorted.length;
+
+            if (count === 0) {
+                document.getElementById('stat-current-weight').textContent = '--';
+                document.getElementById('stat-last-date').textContent = 'Noch kein Eintrag';
+                document.getElementById('stat-weight-diff').textContent = '0.0';
+                document.getElementById('stat-entry-count').textContent = '0 Tage erfasst';
+            } else {
+                const latest = sorted[count - 1];
+                const first = sorted[0];
+                const diff = latest.weight - first.weight;
+                document.getElementById('stat-current-weight').textContent = latest.weight.toFixed(1);
+                document.getElementById('stat-last-date').textContent = 'Stand: ' + formatDate(latest.date);
+                const diffEl = document.getElementById('stat-weight-diff');
+                diffEl.textContent = (diff > 0 ? '+' : '') + diff.toFixed(1);
+                diffEl.className = 'text-2xl font-extrabold ' + (diff < 0 ? 'text-emerald-400' : diff > 0 ? 'text-rose-400' : 'text-white');
+                document.getElementById('stat-entry-count').textContent = count + (count === 1 ? ' Tag erfasst' : ' Tage erfasst');
+            }
+
+            renderChart(sorted);
+            renderEntriesList([...sorted].reverse());
+        }
+
+        // Verlaufsdiagramm
+        function renderChart(sorted) {
+            const ctx = document.getElementById('weightChart');
+            if (!ctx || typeof Chart === 'undefined') return;
+            if (weightChartInstance) weightChartInstance.destroy();
+
+            const labels = sorted.length ? sorted.map(e => formatDate(e.date).slice(0, 5)) : ['Start'];
+            const data = sorted.length ? sorted.map(e => e.weight) : [0];
+
+            weightChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: [{
+                        label: 'Gewicht (kg)',
+                        data,
+                        borderColor: '#10b981',
+                        backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                        borderWidth: 2.5,
+                        pointBackgroundColor: '#10b981',
+                        pointRadius: 4,
+                        tension: 0.35,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { color: '#64748b', font: { size: 10 } } },
+                        y: { grid: { color: 'rgba(148,163,184,0.1)' }, ticks: { color: '#64748b', font: { size: 10 } } }
+                    }
+                }
+            });
+        }
+
+        // Tagesliste
+        function renderEntriesList(descEntries) {
+            const container = document.getElementById('entries-list');
+            if (descEntries.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-slate-900/50 border border-dashed border-slate-800 rounded-2xl p-8 text-center space-y-2">
+                        <div class="text-2xl">📸</div>
+                        <p class="text-sm font-bold text-white">Starte deine Reise</p>
+                        <p class="text-xs text-slate-400">Tippe oben rechts auf „+ Eintrag“, um dein erstes Gewicht und Fotos festzuhalten.</p>
+                    </div>`;
+                return;
+            }
+
+            container.innerHTML = descEntries.map(e => {
+                const badges = ['front', 'side', 'back', 'face']
+                    .filter(a => e.photos && e.photos[a])
+                    .map(a => `<span class="text-[10px] bg-emerald-500/15 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded-full capitalize">${a === 'front' ? 'Front' : a === 'side' ? 'Seite' : a === 'back' ? 'Hinten' : 'Gesicht'}</span>`)
+                    .join('');
+                const thumb = e.photos?.front || e.photos?.side || e.photos?.back || e.photos?.face;
+                return `
+                    <div class="bg-slate-900/80 border border-slate-800/80 rounded-2xl p-3.5 flex items-center gap-3.5">
+                        ${thumb
+                            ? `<img src="${thumb}" class="w-14 h-16 rounded-xl object-cover border border-slate-700 shrink-0">`
+                            : `<div class="w-14 h-16 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center text-slate-600 shrink-0">⚖️</div>`
+                        }
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center justify-between">
+                                <span class="text-base font-extrabold text-white">${e.weight.toFixed(1)} kg</span>
+                                <span class="text-[11px] text-slate-400">${formatDate(e.date)}</span>
+                            </div>
+                            ${badges ? `<div class="flex flex-wrap gap-1 mt-1.5">${badges}</div>` : ''}
+                            ${e.note ? `<p class="text-xs text-slate-400 mt-1 truncate">${e.note}</p>` : ''}
+                        </div>
+                        <button onclick="deleteEntry('${e.id}')" class="text-slate-600 hover:text-rose-400 p-2 shrink-0" title="Löschen">🗑</button>
+                    </div>`;
+            }).join('');
+        }
+
+        // Cloud-Sync Callback
+        window.applyCloudEntries = function(cloudData) {
+            entries = Array.isArray(cloudData) ? cloudData : [];
+            renderDashboard();
+        };
+
+        // Vergleichs-Funktionen
+        function setCompareMode(mode) {
+            compareMode = mode;
+            document.getElementById('mode-slider').className = mode === 'slider'
+                ? 'px-3 py-1.5 text-[11px] font-semibold rounded-lg bg-emerald-500 text-slate-950 transition'
+                : 'px-3 py-1.5 text-[11px] font-semibold rounded-lg text-slate-400 transition';
+            document.getElementById('mode-side').className = mode === 'side'
+                ? 'px-3 py-1.5 text-[11px] font-semibold rounded-lg bg-emerald-500 text-slate-950 transition'
+                : 'px-3 py-1.5 text-[11px] font-semibold rounded-lg text-slate-400 transition';
+            renderCompare();
+        }
+
+        function setCompareAngle(angle) {
+            compareAngle = angle;
+            document.querySelectorAll('.angle-btn').forEach(btn => {
+                const active = btn.dataset.angle === angle;
+                btn.className = active
+                    ? 'angle-btn py-2 text-xs font-semibold rounded-xl border border-emerald-500 bg-emerald-500/15 text-emerald-400 transition'
+                    : 'angle-btn py-2 text-xs font-semibold rounded-xl border border-slate-800 bg-slate-950 text-slate-400 transition';
+            });
+            renderCompare();
+        }
+
+        function populateCompareSelects() {
+            const beforeSel = document.getElementById('compare-before');
+            const afterSel = document.getElementById('compare-after');
+            const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date));
+            const opts = sorted.map(e => `<option value="${e.id}">${formatDate(e.date)} (${e.weight.toFixed(1)} kg)</option>`).join('');
+            beforeSel.innerHTML = opts || '<option value="">Keine Daten</option>';
+            afterSel.innerHTML = opts || '<option value="">Keine Daten</option>';
+            if (sorted.length >= 2) {
+                beforeSel.value = sorted[0].id;
+                afterSel.value = sorted[sorted.length - 1].id;
+            }
+        }
+
+        function renderCompare() {
+            const viewport = document.getElementById('compare-viewport');
+            const stats = document.getElementById('compare-stats');
+            const before = entries.find(e => e.id === document.getElementById('compare-before').value);
+            const after = entries.find(e => e.id === document.getElementById('compare-after').value);
+
+            if (!before || !after) {
+                viewport.innerHTML = `<div class="p-10 text-center text-xs text-slate-400">Erfasse mindestens zwei Tage, um sie hier zu vergleichen.</div>`;
+                stats.innerHTML = '';
+                return;
+            }
+
+            const imgB = before.photos?.[compareAngle];
+            const imgA = after.photos?.[compareAngle];
+            const aspectClass = compareAngle === 'face' ? 'aspect-square' : 'aspect-[3/4]';
+
+            if (!imgB || !imgA) {
+                viewport.innerHTML = `<div class="p-10 text-center text-xs text-slate-400">Für diese Perspektive fehlen bei mindestens einem der gewählten Tage Fotos.</div>`;
+            } else if (compareMode === 'side') {
+                viewport.innerHTML = `
+                    <div class="grid grid-cols-2 gap-1 bg-slate-950">
+                        <div class="relative ${aspectClass}">
+                            <img src="${imgB}" class="w-full h-full object-cover">
+                            <span class="absolute bottom-2 left-2 bg-black/70 text-white text-[10px] px-2 py-0.5 rounded-full">Vorher</span>
+                        </div>
+                        <div class="relative ${aspectClass}">
+                            <img src="${imgA}" class="w-full h-full object-cover">
+                            <span class="absolute bottom-2 right-2 bg-emerald-500/90 text-slate-950 font-bold text-[10px] px-2 py-0.5 rounded-full">Nachher</span>
+                        </div>
+                    </div>`;
+            } else {
+                viewport.innerHTML = `
+                    <div id="slider-box" class="relative w-full ${aspectClass} select-none overflow-hidden touch-none">
+                        <img src="${imgA}" class="w-full h-full object-cover">
+                        <div id="slider-overlay" class="absolute inset-0 overflow-hidden" style="clip-path: inset(0 50% 0 0);">
+                            <img src="${imgB}" class="w-full h-full object-cover">
+                        </div>
+                        <div id="slider-handle" class="compare-handle" style="left: 50%;"></div>
+                        <span class="absolute top-2.5 left-2.5 bg-black/70 text-white text-[10px] px-2 py-0.5 rounded-full z-20">Vorher</span>
+                        <span class="absolute top-2.5 right-2.5 bg-emerald-500/90 text-slate-950 font-bold text-[10px] px-2 py-0.5 rounded-full z-20">Nachher</span>
+                    </div>`;
+                const box = document.getElementById('slider-box');
+                const move = (clientX) => {
+                    const rect = box.getBoundingClientRect();
+                    const pct = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+                    document.getElementById('slider-overlay').style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
+                    document.getElementById('slider-handle').style.left = pct + '%';
+                };
+                box.addEventListener('touchmove', e => move(e.touches[0].clientX), { passive: true });
+                box.addEventListener('mousemove', e => { if (e.buttons === 1) move(e.clientX); });
+                box.addEventListener('click', e => move(e.clientX));
+            }
+
+            const wDiff = after.weight - before.weight;
+            const labels = { waist: 'Bauch/Taille', chest: 'Brust', hips: 'Hüfte', arm: 'Oberarm', thigh: 'Oberschenkel', neck: 'Hals' };
+            let html = `
+                <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                    <span class="text-[10px] text-slate-400 block">Gewicht</span>
+                    <span class="text-sm font-extrabold ${wDiff < 0 ? 'text-emerald-400' : wDiff > 0 ? 'text-rose-400' : 'text-white'}">${wDiff > 0 ? '+' : ''}${wDiff.toFixed(1)} kg</span>
+                </div>`;
+            Object.entries(labels).forEach(([key, label]) => {
+                const v1 = parseFloat(before.measurements?.[key]);
+                const v2 = parseFloat(after.measurements?.[key]);
+                if (!isNaN(v1) && !isNaN(v2)) {
+                    const d = v2 - v1;
+                    html += `
+                        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                            <span class="text-[10px] text-slate-400 block">${label}</span>
+                            <span class="text-sm font-extrabold ${d < 0 ? 'text-emerald-400' : d > 0 ? 'text-rose-400' : 'text-white'}">${d > 0 ? '+' : ''}${d.toFixed(1)} cm</span>
+                        </div>`;
+                }
+            });
+            stats.innerHTML = html;
+        }
+
+        // KI-Motivation
+        function useLatestPhotoForAI(angle) {
+            const withPhoto = [...entries].sort((a, b) => b.date.localeCompare(a.date)).find(e => e.photos?.[angle]);
+            if (!withPhoto) {
+                showToast('Kein gespeichertes Foto für diese Perspektive gefunden');
+                return;
+            }
+            aiSourceBase64 = withPhoto.photos[angle];
+            document.getElementById('ai-source-preview').src = aiSourceBase64;
+            document.getElementById('ai-source-preview-wrap').classList.remove('hidden');
+            showToast('Vorlage übernommen!');
+        }
+
+        async function handleAIManualUpload(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const processed = await processImageFile(file, 'front');
+            aiSourceBase64 = processed;
+            document.getElementById('ai-source-preview').src = processed;
+            document.getElementById('ai-source-preview-wrap').classList.remove('hidden');
+        }
+
+        async function generateMotivationImage() {
+            const errBox = document.getElementById('ai-error');
+            const loading = document.getElementById('ai-loading');
+            const resultWrap = document.getElementById('ai-result-wrap');
+            const btn = document.getElementById('ai-generate-btn');
+
+            errBox.classList.add('hidden');
+            resultWrap.classList.add('hidden');
+
+            if (!aiSourceBase64) {
+                errBox.textContent = 'Bitte wähle zuerst ein Foto als Vorlage aus.';
+                errBox.classList.remove('hidden');
+                return;
+            }
+
+            const kg = document.getElementById('ai-kg-slider').value;
+            const base64Data = aiSourceBase64.split(',')[1];
+
+            loading.classList.remove('hidden');
+            btn.disabled = true;
+
+            const savedKey = (() => { try { return localStorage.getItem(API_KEY_STORAGE) || ''; } catch (e) { return ''; } })();
+            const apiKey = savedKey;
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`;
+            const payload = {
+                contents: [{
+                    role: 'user',
+                    parts: [
+                        { text: `Edit this photo realistically to show the exact same person looking healthier and approximately ${kg} kg leaner and more toned. Keep the same face, hair, clothing, lighting, pose, and background completely consistent. Natural, realistic, motivating photography style.` },
+                        { inlineData: { mimeType: 'image/jpeg', data: base64Data } }
+                    ]
+                }],
+                generationConfig: { responseModalities: ['TEXT', 'IMAGE'] }
+            };
+
+            try {
+                let res = null;
+                for (let attempt = 0; attempt < 3; attempt++) {
+                    res = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (res.ok) break;
+                    await new Promise(r => setTimeout(r, 1000 * Math.pow(2, attempt)));
+                }
+                if (!res || !res.ok) throw new Error('API-Anfrage fehlgeschlagen (Status ' + (res?.status || 'unbekannt') + ').');
+                const data = await res.json();
+                const part = data?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
+                if (!part) throw new Error('Es wurde kein Bild zurückgegeben.');
+
+                document.getElementById('ai-result-img').src = `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
+                document.getElementById('ai-result-caption').textContent = `Deine Motivation: ca. -${kg} kg 🎉`;
+                resultWrap.classList.remove('hidden');
+            } catch (err) {
+                errBox.textContent = 'Die KI-Vorschau konnte nicht erstellt werden. Im Handy-Shortcut bitte unten unter "KI-Einstellungen" einen eigenen Gemini API-Key eintragen.';
+                errBox.classList.remove('hidden');
+            } finally {
+                loading.classList.add('hidden');
+                btn.disabled = false;
+            }
+        }
+
+        // Initial rendern
+        document.addEventListener('DOMContentLoaded', () => {
+            loadFromLocal();
+            try {
+                const k = localStorage.getItem(API_KEY_STORAGE);
+                if (k) document.getElementById('custom-api-key').value = k;
+            } catch (e) {}
+            renderDashboard();
+        });
+    </script>
+
+    <!-- Optionale Cloud-Speicherung (Firebase) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        (async () => {
+            try {
+                if (typeof __firebase_config === 'undefined') return;
+                const appId = typeof __app_id !== 'undefined' ? __app_id : 'transformyou-app';
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                const auth = getAuth(app);
+                const db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                const user = auth.currentUser;
+                if (!user) return;
+
+                const colRef = collection(db, 'artifacts', appId, 'users', user.uid, 'entries');
+                onSnapshot(colRef, (snapshot) => {
+                    const cloudEntries = snapshot.docs.map(d => d.data());
+                    if (typeof window.applyCloudEntries === 'function') {
+                        window.applyCloudEntries(cloudEntries);
+                    }
+                }, () => {});
+
+                window.saveEntryToCloud = async (entry) => {
+                    try {
+                        await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'entries', entry.id), entry);
+                    } catch (e) {}
+                };
+
+                window.deleteEntryFromCloud = async (id) => {
+                    try {
+                        await deleteDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'entries', id));
+                    } catch (e) {}
+                };
+            } catch (e) {}
+        })();
+    </script>
+</body>
+</html>
